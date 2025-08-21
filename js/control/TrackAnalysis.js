@@ -117,199 +117,67 @@ BR.TrackAnalysis = L.Class.extend({
      * This method calculates the radius of curvature between three points
      */
     calculateRadiusOfCurvature(point1, point2, point3) {
-        // const latLongPoints = [
-        //     [point1[1], point1[0]],
-        //     [point2[1], point2[0]],
-        //     [point3[1], point3[0]]
-        // ];
-
-        const measuredPointLatitude = point2[1];
-        const measuredPointLongitude = point2[0];
-        const originPointLatitude = point1[1];
-        const originPointLongitude = point1[0];
-        const destinationPointLatitude = point3[1];
-        const destinationPointLongitude = point3[0];
-
-        // console.log(
-        //     '[',
-        //     originPointLatitude,
-        //     ',',
-        //     originPointLongitude,
-        //     '],[',
-        //     measuredPointLatitude,
-        //     ',',
-        //     measuredPointLongitude,
-        //     '],[',
-        //     destinationPointLatitude,
-        //     ',',
-        //     destinationPointLongitude + ']'
-        // );
-
-        // console.log([
-        //     { latitude: originPointLatitude, longitude: measuredPointLongitude },
-        //     { latitude: measuredPointLatitude, longitude: measuredPointLongitude },
-        //     { latitude: measuredPointLatitude, longitude: originPointLongitude },
-        //     { latitude: measuredPointLatitude, longitude: measuredPointLongitude },
-        //     { latitude: destinationPointLatitude, longitude: measuredPointLongitude },
-        //     { latitude: measuredPointLatitude, longitude: measuredPointLongitude },
-        //     { latitude: measuredPointLatitude, longitude: measuredPointLongitude },
-        //     { latitude: measuredPointLatitude, longitude: destinationPointLongitude }
-        // ])
-
         // East/west or longitude distance between points 1 and 2
-        const distance1 =
-            (Math.sign(measuredPointLatitude - originPointLatitude) *
-                geolib.getDistance(
-                    { latitude: originPointLatitude, longitude: measuredPointLongitude },
-                    { latitude: measuredPointLatitude, longitude: measuredPointLongitude },
-                    (accuracy = 0.1)
-                )) /
-            1000;
+        const x1 =
+            Math.sign(point2[1] - point1[1]) *
+            geolib.getDistance([point2[0], point1[1]], point2, 0.1);
 
         // North/south or latitude distance between points 1 and 2
-        const distance2 =
-            (Math.sign(measuredPointLongitude - originPointLongitude) *
-                geolib.getDistance(
-                    { latitude: measuredPointLatitude, longitude: originPointLongitude },
-                    { latitude: measuredPointLatitude, longitude: measuredPointLongitude },
-                    (accuracy = 0.1)
-                )) /
-            1000;
+        const y1 =
+            Math.sign(point2[0] - point1[0]) *
+            geolib.getDistance([point1[0], point2[1]], point2, 0.1);
 
         // East/west or longitude distance between points 2 and 3
-        const distance3 =
-            (Math.sign(measuredPointLatitude - destinationPointLatitude) *
-                geolib.getDistance(
-                    { latitude: destinationPointLatitude, longitude: measuredPointLongitude },
-                    { latitude: measuredPointLatitude, longitude: measuredPointLongitude },
-                    (accuracy = 0.1)
-                )) /
-            1000;
+        const x2 =
+            Math.sign(point2[1] - point3[1]) *
+            geolib.getDistance([point2[0], point3[1]], point2, 0.1);
 
         // North/south or latitude distance between points 2 and 3
-        const distance4 =
-            (Math.sign(measuredPointLongitude - destinationPointLongitude) *
-                geolib.getDistance(
-                    { latitude: measuredPointLatitude, longitude: measuredPointLongitude },
-                    { latitude: measuredPointLatitude, longitude: destinationPointLongitude },
-                    (accuracy = 0.1)
-                )) /
-            1000;
+        const y2 =
+            Math.sign(point2[0] - point3[0]) *
+            geolib.getDistance(point2, [point3[0], point2[1]], 0.1);
 
-        let points = [
-            [distance1, distance2],
-            [0, 0],
-            [distance3, distance4],
-        ];
+        // We want to identify the circle
+        // (x - a)^2 + (y - b)^2 = r^2
+        // such that the 3 points above are on the circle.
+        //
+        // This gives the 3 equations
+        //
+        // (1) a^2 + b^2 = r^2
+        // (2) (x1 - a)^2 + (y1 - b)^2 = r^2
+        // (3) (x2 - a)^2 + (y2 - b)^2 = r^2
 
-        if (Math.abs(distance1) < 0.001 || Math.abs(distance3) < 0.001 || Math.abs(distance1 - distance3) < 0.001) {
-            // If either of the latitudes are the same as the point we are measuring, our quadratic function will not be valid
-            // Swapping x/y should not change the arc length, chord, or radius calculations.
-            // We treat anything closer than a meter as being equal.
-            points = [
-                [distance2, distance1],
-                [0, 0],
-                [distance4, distance3],
-            ];
-        }
+        // Subtracting (1) and (2) gives
+        // -2ax1 + x1^2 - 2by1 + y1^2 = 0, or
+        //
+        // (4) ax1 + by1 = (x1^2 + y1^2) / 2 = c1, and analogously
+        // (5) ax2 + by2 = (x2^2 + y2^2) / 2 = c2
+        const c1 = (x1 * x1 + y1 * y1) / 2;
+        const c2 = (x2 * x2 + y2 * y2) / 2;
 
-        // console.log(points);
+        // This gives the system of equations
+        // A * v = c
+        // | x1 y1 | | a | =  | c1 |
+        // | x2 y2 | | b | =  | c2 |
+        //
+        // The result v is then
+        // v = A^-1 * c
+        //
+        // If det(A) = (x1 y2 - x2 y1) = d
+        const d = x1 * y2 - x2 * y1;
 
-        // Extract x and y coordinates
-        const x = points.map((point) => point[0]);
-        const y = points.map((point) => point[1]);
+        // Then
+        // A^-1 = 1 / d * | y2 -y1 |
+        //                | -x2 x1 |
+        // (a, b) = v = A^-1 c =
+        // 1 / d (c1 y2 - c2 y1, - c1 x2 + c2 x1)
+        // = 1 / d (α, β)
+        const a = c1 * y2 - c2 * y1;
+        const b = c2 * x1 - c1 * x2;
 
-        // Set up the system of equations matrix A
-        const A = x.map((xi) => [xi ** 2, xi, 1]);
-
-        // Solve for the coefficients a, b, c
-        const coefficients = math.lusolve(A, y);
-
-        // Extract the coefficients
-        const [a, b, c] = coefficients.map((coef) => coef[0]);
-
-        // console.log(`a: ${a}, b: ${b}, c: ${c}`);
-
-        // Define the derivative of the quadratic polynomial
-        function derivative(x) {
-            return 2 * a * x + b;
-        }
-
-        // Define the integrand for the arc length
-        function integrand(x) {
-            const power = math.pow(derivative(x), 2);
-            const add = math.add(1, power);
-            // @ts-ignore
-            return math.sqrt(add);
-        }
-
-        // console.log(`Integrand: ${integrand(5)}`);
-
-        // Define the points (x1, y1) and (x3, y3)
-        const x1 = points[0][0];
-        const y1 = points[0][1];
-        const x3 = points[2][0];
-        const y3 = points[2][1];
-
-        // a = lower bound
-        // b = upper bound
-        // n = number of trapezoids
-        function trapezoidalIntegral(f, a, b, n) {
-            const h = (b - a) / n;
-            let sum = 0.5 * (f(a) + f(b));
-            for (let i = 1; i < n; i++) {
-                sum += f(a + i * h);
-            }
-            return sum * h;
-        }
-
-        // Calculate the arc length using numerical integration
-        const arcLength = Math.abs(trapezoidalIntegral(integrand, x1, x3, 2000));
-
-        // Calculate the chord length
-        //@ts-ignore
-        const chord = math.sqrt(math.add(math.pow(x3 - x1, 2), math.pow(y3 - y1, 2)));
-
-        if (typeof chord !== 'number') {
-            throw new Error('Chord is not a number');
-        }
-
-        // console.log(`Arc length: ${arcLength}, Chord length: ${chord}`);
-
-        function solveForRUsingSecant(a, d, r0, r1) {
-            const tolerance = 1e-8;
-            const maxIterations = 1000;
-
-            let f0 = 2 * r0 * math.sin(a / (2 * r0)) - d;
-            let f1 = 2 * r1 * math.sin(a / (2 * r1)) - d;
-
-            for (let i = 0; i < maxIterations; i++) {
-                if (math.abs(f1 - f0) === 0) {
-                    // TODO horrible assumption, but this means the number is going to be large enough that we don't care about it.
-                    return 20;
-                    //throw new Error('Division by zero in secant method');
-                }
-
-                const rNext = r1 - (f1 * (r1 - r0)) / (f1 - f0);
-
-                if (math.abs(rNext - r1) < tolerance) {
-                    return rNext;
-                }
-
-                r0 = r1;
-                f0 = f1;
-                r1 = rNext;
-                f1 = 2 * r1 * math.sin(a / (2 * r1)) - d;
-            }
-
-            throw new Error('Failed to converge for parameters ' + a + ', ' + d + ', ' + r0 + ', ' + r1);
-        }
-
-        // derivative of 2*x*math.sin(0.076/ (2 * x))-0.075
-        // const radius = solveForR(arcLength, chord, chord / 2);
-        const radius = solveForRUsingSecant(arcLength, chord, chord * 2, chord / 2);
-
-        return radius;
+        // Then by (1) we have
+        // r^2 = (α^2 + β^2) / d^2
+        return Math.sqrt((a * a + b * b) / (d * d)) / 1000;
     },
 
     /**
